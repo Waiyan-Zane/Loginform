@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Key Configuration</title>
+     <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom Sleek Dark Mode Styling with Gradients */
+        :root {
+            --darkest-bg: #0f172a; /* Slate 900 */
+            --dark-card-bg: #1e293b; /* Slate 800 */
+            --main-text-color: #f8fafc; /* Light text */
+            --accent-start: #6366f1; /* Indigo 500 */
+            --accent-end: #a855f7; /* Violet 500 */
+            --shadow-vibrant: rgba(168, 85, 247, 0.4); /* Violet shadow */
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--darkest-bg);
+            color: var(--main-text-color);
+        }
+
+        /* Sleek Card Style: Dark with subtle shadow */
+        .sleek-card {
+            background-color: var(--dark-card-bg);
+            border-radius: 16px;
+            border: 1px solid #334155; /* Subtle border */
+            box-shadow: 0 15px 25px -5px rgba(0, 0, 0, 0.5);
+            transition: all 0.3s ease-in-out;
+        }
+        
+        /* Clean Dark Input Style */
+        .sleek-input {
+            background-color: #334155; /* Darker input background */
+            border-radius: 8px;
+            padding: 12px;
+            width: 100%;
+            color: var(--main-text-color);
+            border: 1px solid #475569;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            outline: none;
+        }
+        .sleek-input:focus {
+             border-color: var(--accent-end);
+             /* Subtle glowing effect on focus */
+             box-shadow: 0 0 0 2px rgba(168, 85, 247, 0.3);
+        }
+
+        /* Gradient Button Style (Vibrant and Modern) */
+        .gradient-button {
+            background: linear-gradient(90deg, var(--accent-start), var(--accent-end));
+            color: white;
+            font-weight: 700;
+            border-radius: 8px;
+            box-shadow: 0 8px 15px -3px var(--shadow-vibrant);
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        /* Button Hover/Active Effect */
+        .gradient-button:hover {
+            opacity: 0.9;
+            box-shadow: 0 10px 20px -5px var(--shadow-vibrant);
+        }
+        .gradient-button:active {
+            transform: scale(0.98);
+        }
+
+        /* Responsive Layout for the main card */
+        .main-card {
+            max-width: 90%;
+            width: 550px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- Main Setup Card (Using sleek-card) -->
+    <div class="main-card p-8 sleek-card">
+        
+        <h1 class="text-3xl font-extrabold text-center mb-4 text-white">
+            <span class="bg-clip-text text-transparent" style="background-image: linear-gradient(90deg, var(--accent-start), var(--accent-end));">
+                B Millionaire Access Portal
+            </span>
+        </h1>
+        
+        <p class="text-sm text-gray-400 mb-8 text-center">
+            Binance API Key နှင့် Secret Key တို့ကို လုံခြုံစွာ ထည့်သွင်းပါ။
+        </p>
+
+        <!-- Input Form -->
+        <div class="space-y-6">
+            <div>
+                <label for="apiKey" class="block mb-2 text-sm font-medium text-gray-300">API Key:</label>
+                <input type="text" id="apiKey" placeholder="API Key ထည့်သွင်းပါ..." required
+                       class="sleek-input">
+            </div>
+            
+            <div>
+                <label for="secretKey" class="block mb-2 text-sm font-medium text-gray-300">Secret Key:</label>
+                <input type="password" id="secretKey" placeholder="Secret Key ထည့်သွင်းပါ..." required
+                       class="sleek-input">
+            </div>
+
+            <!-- Status Message Area -->
+            <div id="statusMessage" class="h-8 text-center pt-2 text-sm font-semibold text-gray-400">
+                <!-- Status messages will appear here -->
+            </div>
+
+            <button id="connectButton" 
+                    class="gradient-button w-full py-3 text-lg uppercase tracking-wider">
+                🔑 Key သိမ်းဆည်းပြီး Dashboard သို့ သွားမည်
+            </button>
+        </div>
+
+        <p class="mt-8 text-xs text-center text-gray-500">
+            **လုံခြုံရေးမှတ်ချက်:** Key များကို သင့်အကောင့်အတွက်သာ သီးသန့်သိမ်းဆည်းပါမည်။
+        </p>
+
+    </div>
+
+    <!-- Firebase Imports and Logic (Unchanged) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setDoc, doc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the environment (MUST be used)
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db;
+        let auth;
+        let userId = null;
+
+        const apiKeyInput = document.getElementById('apiKey');
+        const secretKeyInput = document.getElementById('secretKey');
+        const connectButton = document.getElementById('connectButton');
+        const statusMessage = document.getElementById('statusMessage');
+        
+        // Define colors for status messages in Dark Mode
+        const STATUS_COLORS = {
+            success: 'text-green-400',
+            error: 'text-red-400',
+            info: 'text-indigo-400',
+            loading: 'text-yellow-400'
+        };
+
+        function setStatus(message, color = 'text-gray-400') {
+            statusMessage.className = `h-8 text-center pt-2 text-sm font-semibold ${color}`;
+            statusMessage.textContent = message;
+        }
+
+        async function initFirebase() {
+            try {
+                // Initialize Firebase App and Services
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // Sign in with custom token or anonymously
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        setStatus("✅ Firebase ချိတ်ဆက်မှု အောင်မြင်ပါပြီ။", STATUS_COLORS.success);
+                        connectButton.disabled = false;
+                    } else {
+                        setStatus("❌ အသုံးပြုသူ စစ်ဆေးခြင်း မအောင်မြင်ပါ။", STATUS_COLORS.error);
+                        connectButton.disabled = true;
+                    }
+                });
+
+            } catch (error) {
+                console.error("Firebase Initialization Error:", error);
+                setStatus("❌ Firebase စတင်ရာတွင် အမှားဖြစ်ပွားသည်။", STATUS_COLORS.error);
+                connectButton.disabled = true;
+            }
+        }
+        
+        /**
+         * Saves the API keys securely to Firestore for the current user.
+         */
+        async function saveKeysToFirestore(apiKey, secretKey) {
+            if (!userId) {
+                setStatus("❌ အသုံးပြုသူ ID မရှိသေးပါ။ ခဏစောင့်ပါ။", STATUS_COLORS.error);
+                return false;
+            }
+
+            try {
+                setStatus("သိမ်းဆည်းနေသည်...", STATUS_COLORS.loading);
+                
+                // Define the private path for the user's keys
+                const keyDocRef = doc(db, 
+                    'artifacts', appId, 
+                    'users', userId, 
+                    'api_keys', 'binance_keys'
+                );
+
+                await setDoc(keyDocRef, {
+                    apiKey: apiKey.trim(),
+                    secretKey: secretKey.trim(),
+                    lastUpdated: new Date().toISOString(),
+                });
+
+                return true;
+
+            } catch (e) {
+                console.error("Error saving document: ", e);
+                setStatus("❌ Database သိမ်းဆည်းမှု မအောင်မြင်ပါ။", STATUS_COLORS.error);
+                return false;
+            }
+        }
+
+        connectButton.addEventListener('click', async () => {
+            const apiKey = apiKeyInput.value;
+            const secretKey = secretKeyInput.value;
+
+            if (!apiKey || !secretKey) {
+                setStatus("API Key နှင့် Secret Key တို့ကို ဖြည့်သွင်းပေးပါ။", STATUS_COLORS.error);
+                return;
+            }
+
+            connectButton.disabled = true;
+            connectButton.textContent = "သိမ်းဆည်းနေသည်...";
+            
+            const success = await saveKeysToFirestore(apiKey, secretKey);
+
+            if (success) {
+                setStatus("✅ Key သိမ်းဆည်းမှု အောင်မြင်ပါသည်။ Dashboard သို့ သွားပါမည်...", STATUS_COLORS.success);
+                connectButton.textContent = "✅ အောင်မြင်ပါပြီ။";
+                
+                // Wait briefly before allowing the user to proceed or showing a new view
+                setTimeout(() => {
+                    // Alert the user that they can now open the next file
+                    setStatus("✅ ပြီးပါပြီ။ နောက်စာမျက်နှာကို ဖွင့်နိုင်ပါပြီ။", STATUS_COLORS.info);
+                }, 2000);
+
+            } else {
+                connectButton.disabled = false;
+                connectButton.textContent = "🔑 Key သိမ်းဆည်းပြီး Dashboard သို့ သွားမည်";
+            }
+        });
+
+        // Start Firebase initialization
+        connectButton.disabled = true;
+        setStatus("စတင်ရန် စောင့်ဆိုင်းနေသည်...");
+        initFirebase();
+    </script>
+</body>
+</html>
+
